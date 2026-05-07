@@ -1,0 +1,427 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Calculadora Nutricional</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <!-- HTML2PDF para exportar a PDF -->
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js"></script>
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;600;700;900&display=swap" rel="stylesheet">
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                    },
+                    colors: {
+                        brand: {
+                            500: '#16a34a',
+                            600: '#15803d',
+                            700: '#166534',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body { font-family: 'Inter', sans-serif; background-color: #f8fafc; }
+        
+        /* Estilos específicos para la generación del PDF */
+        .pdf-mode {
+            background-color: white !important;
+            color: #000000 !important;
+        }
+
+        /* Ajuste de tamaño y contraste máximo para los números del resumen diario en el PDF */
+        .pdf-mode #total-cal, 
+        .pdf-mode #total-prot, 
+        .pdf-mode #total-carb, 
+        .pdf-mode #total-fat {
+            color: #000000 !important;
+            font-weight: 900 !important;
+            font-size: 2.2rem !important; 
+            -webkit-text-stroke: 0.5px #000000;
+            display: block;
+            margin-top: 2px;
+            line-height: 1;
+        }
+
+        .pdf-mode .summary-card {
+            border: 2px solid #000000 !important;
+            background: white !important;
+            padding: 12px !important;
+        }
+
+        .pdf-mode .summary-label {
+            color: #000000 !important;
+            font-weight: 900 !important;
+            border-bottom: 2px solid #000000 !important;
+            padding-bottom: 2px;
+            margin-bottom: 6px;
+            font-size: 0.85rem !important;
+        }
+
+        .pdf-mode .summary-unit {
+            color: #000000 !important;
+            font-weight: 800 !important;
+            font-size: 0.75rem !important;
+            margin-top: 2px;
+            display: block;
+        }
+
+        .pdf-mode table {
+            border: 2px solid #000000 !important;
+            border-collapse: collapse !important;
+            width: 100% !important;
+        }
+
+        /* Cabeceras siempre en azul claro */
+        .header-blue-light {
+            background-color: #dbeafe !important; /* Tailwind blue-100 */
+        }
+
+        .pdf-mode th {
+            background-color: #dbeafe !important; 
+            color: #000000 !important;
+            border: 1.5px solid #000000 !important;
+            font-weight: 900 !important;
+            padding: 8px !important;
+            text-transform: uppercase;
+            font-size: 0.8rem !important;
+        }
+
+        .pdf-mode td {
+            border: 1px solid #000000 !important;
+            color: #000000 !important;
+            font-weight: 700 !important; 
+            padding: 8px !important;
+            font-size: 0.85rem !important;
+        }
+
+        .pdf-mode .tfoot-style {
+            background-color: #f3f4f6 !important;
+            border-top: 2px solid #000000 !important;
+        }
+
+        .pdf-mode h1, .pdf-mode h2, .pdf-mode h3 {
+            color: #000000 !important;
+            font-weight: 900 !important;
+        }
+
+        .pdf-title-block { display: none; }
+        
+        .fade-in { animation: fadeIn 0.3s ease-in-out; }
+        @keyframes fadeIn {
+            from { opacity: 0; transform: translateY(5px); }
+            to { opacity: 1; transform: translateY(0); }
+        }
+    </style>
+</head>
+<body class="text-slate-800 antialiased min-h-screen flex flex-col">
+
+    <!-- Encabezado de la página -->
+    <header class="bg-white shadow-md border-b border-slate-300 sticky top-0 z-10">
+        <div class="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-col md:flex-row md:items-center justify-between gap-4">
+            <div class="flex items-center gap-2">
+                <div class="bg-brand-600 p-2 rounded-lg text-white">
+                    <i data-lucide="apple"></i>
+                </div>
+                <h1 class="text-lg md:text-xl font-bold text-slate-900">Calculadora Nutricional - Cerdeño - Mª Paz Álvarez</h1>
+            </div>
+            <div class="flex items-center gap-4">
+                <button onclick="downloadPDF()" class="bg-slate-900 text-white font-bold py-2.5 px-5 rounded-xl hover:bg-black transition-all flex items-center gap-2 shadow-lg">
+                    <i data-lucide="file-text" class="w-5 h-5"></i> Descargar Informe PDF
+                </button>
+                <button onclick="clearAllData()" class="text-sm font-bold text-red-600 hover:bg-red-50 px-3 py-2 rounded-lg border border-red-200 transition-colors">
+                    Limpiar Día
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- Contenedor principal que se exporta al PDF -->
+    <main id="pdf-content" class="flex-grow max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-8 space-y-8 w-full">
+        
+        <!-- Bloque de título exclusivo para el PDF -->
+        <div class="pdf-title-block border-b-8 border-black pb-4 mb-8">
+            <h1 class="text-4xl font-black uppercase">Informe Nutricional Diario</h1>
+            <p class="text-lg font-bold text-black">Fisiopatología general | CIFP Cerdeño</p>
+            <p class="text-md font-bold text-black">Profesora: Mª Paz Álvarez</p>
+            <p id="pdf-date" class="mt-4 font-bold text-black"></p>
+        </div>
+
+        <!-- Panel de resumen de ingesta -->
+        <section>
+            <h2 class="text-2xl font-black text-slate-900 mb-6 flex items-center gap-2">
+                <span class="w-3 h-8 bg-brand-600 rounded-full"></span>
+                RESUMEN DE INGESTA DIARIA
+            </h2>
+            <div class="grid grid-cols-2 md:grid-cols-4 gap-6">
+                <div class="bg-white p-6 rounded-3xl shadow-sm border-2 border-slate-300 summary-card fade-in">
+                    <p class="text-xs font-black text-orange-600 uppercase mb-1 summary-label">Calorías</p>
+                    <p class="text-4xl font-black text-slate-900" id="total-cal">0</p>
+                    <p class="text-xs font-bold text-slate-500 summary-unit">kcal totales</p>
+                </div>
+                <div class="bg-white p-6 rounded-3xl shadow-sm border-2 border-slate-300 summary-card fade-in">
+                    <p class="text-xs font-black text-blue-600 uppercase mb-1 summary-label">Proteínas</p>
+                    <p class="text-4xl font-black text-slate-900" id="total-prot">0</p>
+                    <p class="text-xs font-bold text-slate-500 summary-unit">gramos (g)</p>
+                </div>
+                <div class="bg-white p-6 rounded-3xl shadow-sm border-2 border-slate-300 summary-card fade-in">
+                    <p class="text-xs font-black text-amber-600 uppercase mb-1 summary-label">Carbohidratos</p>
+                    <p class="text-4xl font-black text-slate-900" id="total-carb">0</p>
+                    <p class="text-xs font-bold text-slate-500 summary-unit">gramos (g)</p>
+                </div>
+                <div class="bg-white p-6 rounded-3xl shadow-sm border-2 border-slate-300 summary-card fade-in">
+                    <p class="text-xs font-black text-emerald-600 uppercase mb-1 summary-label">Lípidos</p>
+                    <p class="text-4xl font-black text-slate-900" id="total-fat">0</p>
+                    <p class="text-xs font-bold text-slate-500 summary-unit">gramos (g)</p>
+                </div>
+            </div>
+        </section>
+
+        <!-- Formulario de entrada -->
+        <section id="form-section" class="bg-white rounded-3xl shadow-xl border-4 border-brand-500 p-8 fade-in">
+            <h2 class="text-xl font-black text-slate-800 mb-6 flex items-center gap-2">
+                <i data-lucide="plus-circle" class="w-6 h-6 text-brand-600"></i> REGISTRAR NUEVA INGESTA
+            </h2>
+            <form id="food-form" class="space-y-6">
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-6">
+                    <div class="space-y-2">
+                        <label class="block text-sm font-black text-slate-700 uppercase">Momento</label>
+                        <select id="input-meal" class="w-full rounded-2xl border-4 border-slate-100 px-4 py-3 focus:border-brand-500 outline-none transition-all font-bold">
+                            <option value="desayuno">Desayuno</option>
+                            <option value="comida">Comida</option>
+                            <option value="cena">Cena</option>
+                        </select>
+                    </div>
+                    <div class="md:col-span-2 space-y-2">
+                        <label class="block text-sm font-black text-slate-700 uppercase">Alimento / Descripción</label>
+                        <input type="text" id="input-name" placeholder="Ej. Yogur con nueces" class="w-full rounded-2xl border-4 border-slate-100 px-4 py-3 focus:border-brand-500 outline-none transition-all font-bold" required>
+                    </div>
+                </div>
+
+                <div class="grid grid-cols-2 md:grid-cols-5 gap-4">
+                    <div class="space-y-2">
+                        <label class="text-xs font-black text-slate-600 uppercase">Cant. (g/ml)</label>
+                        <input type="number" id="input-qty" step="any" class="w-full rounded-xl border-2 border-slate-200 p-3 font-bold" required>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="text-xs font-black text-orange-600 uppercase">Kcal/100</label>
+                        <input type="number" id="input-cal100" step="any" class="w-full rounded-xl border-2 border-slate-200 p-3 font-bold" required>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="text-xs font-black text-blue-600 uppercase">Prot/100</label>
+                        <input type="number" id="input-prot100" step="any" class="w-full rounded-xl border-2 border-slate-200 p-3 font-bold" required>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="text-xs font-black text-amber-600 uppercase">Carb/100</label>
+                        <input type="number" id="input-carb100" step="any" class="w-full rounded-xl border-2 border-slate-200 p-3 font-bold" required>
+                    </div>
+                    <div class="space-y-2">
+                        <label class="text-xs font-black text-emerald-600 uppercase">Líp/100</label>
+                        <input type="number" id="input-fat100" step="any" class="w-full rounded-xl border-2 border-slate-200 p-3 font-bold" required>
+                    </div>
+                </div>
+
+                <div class="flex justify-end">
+                    <button type="submit" class="bg-brand-600 hover:bg-brand-700 text-white font-black py-4 px-10 rounded-2xl shadow-xl transition-all transform hover:-translate-y-1 active:scale-95 flex items-center gap-3">
+                        <i data-lucide="check-square" class="w-6 h-6"></i> GUARDAR ALIMENTO
+                    </button>
+                </div>
+            </form>
+        </section>
+
+        <!-- Listado dinámico de comidas -->
+        <div id="meals-container" class="space-y-12 pb-20"></div>
+
+    </main>
+
+    <div id="toast" class="fixed bottom-8 left-1/2 -translate-x-1/2 bg-slate-900 text-white px-8 py-4 rounded-2xl shadow-2xl transform translate-y-32 opacity-0 transition-all duration-300 z-50 font-black text-center"></div>
+
+    <script>
+        lucide.createIcons();
+
+        let foods = [];
+        let nextId = 1;
+
+        const MEALS = [
+            { id: 'desayuno', title: 'DESAYUNO', icon: 'sunrise', color: 'text-amber-600' },
+            { id: 'comida', title: 'COMIDA', icon: 'sun', color: 'text-orange-600' },
+            { id: 'cena', title: 'CENA', icon: 'moon', color: 'text-indigo-600' }
+        ];
+
+        document.getElementById('food-form').addEventListener('submit', function(e) {
+            e.preventDefault();
+            const meal = document.getElementById('input-meal').value;
+            const name = document.getElementById('input-name').value;
+            const qty = parseFloat(document.getElementById('input-qty').value) || 0;
+            const factor = qty / 100;
+
+            foods.push({
+                id: nextId++,
+                meal, name, qty,
+                totalCal: (parseFloat(document.getElementById('input-cal100').value) || 0) * factor,
+                totalProt: (parseFloat(document.getElementById('input-prot100').value) || 0) * factor,
+                totalCarb: (parseFloat(document.getElementById('input-carb100').value) || 0) * factor,
+                totalFat: (parseFloat(document.getElementById('input-fat100').value) || 0) * factor
+            });
+
+            renderApp();
+            this.reset();
+            document.getElementById('input-meal').value = meal;
+            showToast('✓ ALIMENTO REGISTRADO');
+        });
+
+        function deleteFood(id) {
+            foods = foods.filter(f => f.id !== id);
+            renderApp();
+            showToast('✕ ELIMINADO');
+        }
+
+        function clearAllData() {
+            if(confirm('¿BORRAR TODOS LOS DATOS?')) {
+                foods = [];
+                renderApp();
+            }
+        }
+
+        async function downloadPDF() {
+            if(foods.length === 0) return alert("Añade alimentos primero.");
+
+            showToast('GENERANDO PDF...');
+            
+            const content = document.getElementById('pdf-content');
+            const formSection = document.getElementById('form-section');
+            const actionCols = document.querySelectorAll('.action-col');
+            const pdfHeader = document.querySelector('.pdf-title-block');
+            
+            document.getElementById('pdf-date').textContent = "FECHA: " + new Date().toLocaleDateString('es-ES', { weekday: 'long', day: 'numeric', month: 'long', year: 'numeric' }).toUpperCase();
+
+            document.body.classList.add('pdf-mode');
+            formSection.style.display = 'none';
+            pdfHeader.style.display = 'block';
+            actionCols.forEach(el => el.style.display = 'none');
+
+            const opt = {
+                margin:       10,
+                filename:     'informe_diario.pdf',
+                image:        { type: 'jpeg', quality: 1 },
+                html2canvas:  { scale: 3, useCORS: true, logging: false, backgroundColor: '#ffffff' },
+                jsPDF:        { unit: 'mm', format: 'a4', orientation: 'portrait' }
+            };
+
+            try {
+                await html2pdf().set(opt).from(content).save();
+                showToast('✓ PDF DESCARGADO');
+            } catch (err) {
+                console.error(err);
+                showToast('ERROR AL GENERAR PDF');
+            } finally {
+                document.body.classList.remove('pdf-mode');
+                formSection.style.display = 'block';
+                pdfHeader.style.display = 'none';
+                actionCols.forEach(el => el.style.display = '');
+            }
+        }
+
+        function showToast(message) {
+            const toast = document.getElementById('toast');
+            toast.textContent = message;
+            toast.classList.remove('translate-y-32', 'opacity-0');
+            setTimeout(() => toast.classList.add('translate-y-32', 'opacity-0'), 2500);
+        }
+
+        function renderApp() {
+            let tCal = 0, tProt = 0, tCarb = 0, tFat = 0;
+            foods.forEach(f => {
+                tCal += f.totalCal; tProt += f.totalProt;
+                tCarb += f.totalCarb; tFat += f.totalFat;
+            });
+
+            document.getElementById('total-cal').textContent = tCal.toFixed(1);
+            document.getElementById('total-prot').textContent = tProt.toFixed(1);
+            document.getElementById('total-carb').textContent = tCarb.toFixed(1);
+            document.getElementById('total-fat').textContent = tFat.toFixed(1);
+
+            const container = document.getElementById('meals-container');
+            container.innerHTML = '';
+
+            MEALS.forEach(m => {
+                const mealFoods = foods.filter(f => f.meal === m.id);
+                if (mealFoods.length === 0) return;
+
+                const mCal = mealFoods.reduce((s, f) => s + f.totalCal, 0);
+                const mProt = mealFoods.reduce((s, f) => s + f.totalProt, 0);
+                const mCarb = mealFoods.reduce((s, f) => s + f.totalCarb, 0);
+                const mFat = mealFoods.reduce((s, f) => s + f.totalFat, 0);
+
+                const section = document.createElement('div');
+                section.className = 'bg-white rounded-3xl shadow-lg border-2 border-slate-200 overflow-hidden';
+                
+                section.innerHTML = `
+                    <div class="bg-slate-100 px-8 py-5 border-b-2 border-slate-200 flex justify-between items-center">
+                        <div class="flex items-center gap-3">
+                            <i data-lucide="${m.icon}" class="w-8 h-8 ${m.color}"></i>
+                            <h3 class="text-2xl font-black text-slate-900 uppercase">${m.title}</h3>
+                        </div>
+                        <p class="text-lg font-black text-slate-900">${mCal.toFixed(1)} KCAL</p>
+                    </div>
+                    <div class="overflow-x-auto">
+                        <table class="w-full">
+                            <thead>
+                                <tr class="header-blue-light text-blue-900 border-b-2 border-blue-200">
+                                    <th class="px-6 py-4 text-left font-black uppercase">Alimento</th>
+                                    <th class="px-4 py-4 text-right font-black uppercase">Cant.</th>
+                                    <th class="px-4 py-4 text-right font-black uppercase">Kcal</th>
+                                    <th class="px-4 py-4 text-right font-black uppercase">Prot.</th>
+                                    <th class="px-4 py-4 text-right font-black uppercase">Carb.</th>
+                                    <th class="px-4 py-4 text-right font-black uppercase">Líp.</th>
+                                    <th class="px-4 py-4 text-center action-col"></th>
+                                </tr>
+                            </thead>
+                            <tbody class="divide-y-2 divide-slate-100">
+                                ${mealFoods.map(f => `
+                                    <tr>
+                                        <td class="px-6 py-4 font-bold text-slate-800 uppercase">${f.name}</td>
+                                        <td class="px-4 py-4 text-right font-bold text-slate-600">${f.qty}g</td>
+                                        <td class="px-4 py-4 text-right font-black text-slate-900">${f.totalCal.toFixed(1)}</td>
+                                        <td class="px-4 py-4 text-right font-bold text-slate-700">${f.totalProt.toFixed(1)}</td>
+                                        <td class="px-4 py-4 text-right font-bold text-slate-700">${f.totalCarb.toFixed(1)}</td>
+                                        <td class="px-4 py-4 text-right font-bold text-slate-700">${f.totalFat.toFixed(1)}</td>
+                                        <td class="px-4 py-4 text-center action-col">
+                                            <button onclick="deleteFood(${f.id})" class="text-red-500 p-2"><i data-lucide="trash-2" class="w-5 h-5"></i></button>
+                                        </td>
+                                    </tr>
+                                `).join('')}
+                            </tbody>
+                            <tfoot class="tfoot-style bg-slate-50 font-black">
+                                <tr class="text-slate-900">
+                                    <td class="px-6 py-5">TOTAL ${m.title}</td>
+                                    <td></td>
+                                    <td class="px-4 py-5 text-right">${mCal.toFixed(1)}</td>
+                                    <td class="px-4 py-5 text-right">${mProt.toFixed(1)}</td>
+                                    <td class="px-4 py-5 text-right">${mCarb.toFixed(1)}</td>
+                                    <td class="px-4 py-5 text-right">${mFat.toFixed(1)}</td>
+                                    <td class="action-col"></td>
+                                </tr>
+                            </tfoot>
+                        </table>
+                    </div>
+                `;
+                container.appendChild(section);
+            });
+            lucide.createIcons();
+        }
+
+        renderApp();
+    </script>
+</body>
+</html>
